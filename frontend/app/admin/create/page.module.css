@@ -1,0 +1,385 @@
+.container {
+  min-height: 100vh;
+  background-color: #f9fafb;
+}
+
+.connectContainer {
+  min-height: 100vh;
+  background-color: #f9fafb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.connectCard {
+  max-width: 28rem;
+  width: 100%;
+  background-color: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  padding: 2rem;
+  text-align: center;
+}
+
+.connectIcon {
+  font-size: 3.75rem;
+  margin-bottom: 1rem;
+}
+
+.connectTitle {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.connectDescription {
+  color: #6b7280;
+  margin-bottom: 1.5rem;
+}
+
+.mainContent {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.header {
+  margin-bottom: 2rem;
+}
+
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #6b7280;
+  text-decoration: none;
+  margin-bottom: 1rem;
+  transition: color 0.2s ease;
+}
+
+.backButton:hover {
+  color: #111827;
+}
+
+.title {
+  font-size: 2.25rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.subtitle {
+  color: #6b7280;
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.progressCard {
+  background-color: white;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.progressContainer {
+  display: flex;
+  justify-content: center;
+}
+
+.progressSteps {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.progressStep {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.stepNumber {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: white;
+}
+
+.stepNumberActive {
+  background-color: #3b82f6;
+}
+
+.stepNumberInactive {
+  background-color: #d1d5db;
+  color: #6b7280;
+}
+
+.stepInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.stepTitle {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.stepTitleActive {
+  font-weight: 700;
+  color: #3b82f6;
+}
+
+.stepDescription {
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+.stepConnector {
+  width: 2rem;
+  height: 0.125rem;
+  background-color: #d1d5db;
+}
+
+.stepCard {
+  background-color: white;
+  border-radius: 0.5rem;
+  border: 1px solid #e5e7eb;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.stepTitle {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-bottom: 1.5rem;
+}
+
+.formGroup {
+  margin-bottom: 1.5rem;
+}
+
+.formLabel {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+  margin-bottom: 0.5rem;
+}
+
+.formInput {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  transition: border-color 0.2s ease;
+}
+
+.formInput:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.formInputMono {
+  font-family: monospace;
+}
+
+.alert {
+  border-radius: 0.375rem;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.alertSuccess {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.alertInfo {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.alertWarning {
+  background-color: #fffbeb;
+  border: 1px solid #fed7aa;
+}
+
+.alertTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.alertSuccess .alertTitle {
+  color: #166534;
+}
+
+.alertInfo .alertTitle {
+  color: #1e40af;
+}
+
+.alertWarning .alertTitle {
+  color: #92400e;
+}
+
+.alertContent {
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+.alertSuccess .alertContent {
+  color: #166534;
+}
+
+.alertInfo .alertContent {
+  color: #1e40af;
+}
+
+.alertWarning .alertContent {
+  color: #92400e;
+}
+
+.alertMono {
+  font-family: monospace;
+  word-break: break-all;
+  color: #6b7280;
+}
+
+.buttonGroup {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.button {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  border: none;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.buttonPrimary {
+  background-color: #3b82f6;
+  color: white;
+}
+
+.buttonPrimary:hover {
+  background-color: #2563eb;
+}
+
+.buttonPrimary:disabled {
+  background-color: #d1d5db;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.buttonSecondary {
+  border: 1px solid #d1d5db;
+  color: #374151;
+  background-color: white;
+}
+
+.buttonSecondary:hover {
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+.buttonLarge {
+  padding: 0.75rem 1.5rem;
+  font-size: 1rem;
+}
+
+.fileUploadGroup {
+  margin-bottom: 1.5rem;
+}
+
+.fileUploadDescription {
+  margin-bottom: 1rem;
+  color: #6b7280;
+}
+
+.fileUploadButtons {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.fileUploadButton {
+  border: 1px solid #d1d5db;
+  color: #374151;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  text-decoration: none;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.fileUploadButton:hover {
+  border-color: #9ca3af;
+  color: #111827;
+}
+
+.fileUploadButtonSmall {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.fileInput {
+  display: none;
+}
+
+.fileInfo {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.375rem;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.fileInfoTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1e40af;
+  margin-bottom: 0.5rem;
+}
+
+.fileInfoContent {
+  font-size: 0.875rem;
+  color: #1e40af;
+  margin: 0;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+  border-radius: 50%;
+  height: 1rem;
+  width: 1rem;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
