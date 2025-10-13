@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Navbar from "../components/Navbar";
 import styles from "./page.module.css";
 
 interface EpochStats {
@@ -82,6 +83,7 @@ export default function StatsPage() {
 
   return (
     <div className={styles.container}>
+      <Navbar />
       <div className={styles.mainContent}>
         <div className={styles.header}>
           <h1 className={styles.title}>Platform Statistics</h1>

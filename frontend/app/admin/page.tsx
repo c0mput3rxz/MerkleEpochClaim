@@ -4,6 +4,9 @@ import { Wallet, ConnectWallet } from "@coinbase/onchainkit/wallet";
 import { useAccount } from "wagmi";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useContract } from "../lib/useContract";
+import { formatTokenAmount } from "../lib/contractIntegration";
+import Navbar from "../components/Navbar";
 import styles from "./page.module.css";
 
 interface AdminEpochData {
@@ -19,47 +22,35 @@ interface AdminEpochData {
 
 export default function AdminPage() {
   const { isConnected, address } = useAccount();
-  const [epochs, setEpochs] = useState<AdminEpochData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { epochs, loading, clawbackTokens } = useContract();
+  const [clawingBack, setClawingBack] = useState<Record<number, boolean>>({});
 
-  // Mock data - in production this would come from contract calls
-  useEffect(() => {
-    const mockEpochs: AdminEpochData[] = [
-      {
-        epochId: 0,
-        tokenSymbol: "USDC",
-        status: "Active",
-        totalAllocated: "1,000,000",
-        totalClaimed: "750,000",
-        unclaimed: "250,000",
-        claimRate: 75,
-        timeRemaining: "7 days remaining",
-      },
-      {
-        epochId: 1,
-        tokenSymbol: "DAI",
-        status: "Expired",
-        totalAllocated: "5,000",
-        totalClaimed: "4,500",
-        unclaimed: "500",
-        claimRate: 90,
-        timeRemaining: "Expired",
-      },
-      {
-        epochId: 2,
-        tokenSymbol: "WETH",
-        status: "Active",
-        totalAllocated: "100",
-        totalClaimed: "30",
-        unclaimed: "70",
-        claimRate: 30,
-        timeRemaining: "14 days remaining",
-      },
-    ];
+  // Convert contract epochs to admin format
+  const adminEpochs: AdminEpochData[] = epochs.map(epoch => {
+    const now = Math.floor(Date.now() / 1000);
+    const isExpired = now > epoch.claimDeadline;
+    const status = !epoch.active ? "Inactive" : isExpired ? "Expired" : "Active";
     
-    setEpochs(mockEpochs);
-    setLoading(false);
-  }, []);
+    const totalAllocated = parseFloat(epoch.totalAllocated);
+    const totalClaimed = parseFloat(epoch.totalClaimed);
+    const unclaimed = totalAllocated - totalClaimed;
+    const claimRate = totalAllocated > 0 ? Math.round((totalClaimed / totalAllocated) * 100) : 0;
+    
+    const timeRemaining = isExpired 
+      ? "Claim period ended" 
+      : `${Math.ceil((epoch.claimDeadline - now) / (24 * 60 * 60))} days remaining`;
+
+    return {
+      epochId: epoch.epochId,
+      tokenSymbol: "USDC", // In real implementation, get from token contract
+      status,
+      totalAllocated: formatTokenAmount(epoch.totalAllocated, 6),
+      totalClaimed: formatTokenAmount(epoch.totalClaimed, 6),
+      unclaimed: formatTokenAmount(unclaimed.toString(), 6),
+      claimRate,
+      timeRemaining,
+    };
+  });
 
   const getStatusClass = (status: string) => {
     switch (status) {
@@ -71,21 +62,29 @@ export default function AdminPage() {
   };
 
   const handleClawback = async (epochId: number) => {
-    // TODO: Implement actual clawback logic with OnchainKit
-    console.log(`Clawing back epoch ${epochId}`);
+    setClawingBack(prev => ({ ...prev, [epochId]: true }));
+    
+    try {
+      await clawbackTokens(epochId);
+      console.log(`Successfully clawed back epoch ${epochId}`);
+    } catch (error) {
+      console.error(`Failed to clawback epoch ${epochId}:`, error);
+    } finally {
+      setClawingBack(prev => ({ ...prev, [epochId]: false }));
+    }
   };
 
-  const totalEpochs = epochs.length;
-  const activeEpochs = epochs.filter(e => e.status === "Active").length;
-  const totalAllocated = epochs.reduce((sum, epoch) => {
+  const totalEpochs = adminEpochs.length;
+  const activeEpochs = adminEpochs.filter(e => e.status === "Active").length;
+  const totalAllocated = adminEpochs.reduce((sum, epoch) => {
     const allocated = parseFloat(epoch.totalAllocated.replace(/,/g, ""));
     return sum + allocated;
   }, 0);
-  const totalClaimed = epochs.reduce((sum, epoch) => {
+  const totalClaimed = adminEpochs.reduce((sum, epoch) => {
     const claimed = parseFloat(epoch.totalClaimed.replace(/,/g, ""));
     return sum + claimed;
   }, 0);
-  const totalUnclaimed = epochs.reduce((sum, epoch) => {
+  const totalUnclaimed = adminEpochs.reduce((sum, epoch) => {
     const unclaimed = parseFloat(epoch.unclaimed.replace(/,/g, ""));
     return sum + unclaimed;
   }, 0);
@@ -109,6 +108,7 @@ export default function AdminPage() {
 
   return (
     <div className={styles.container}>
+      <Navbar />
       <div className={styles.mainContent}>
         <div className={styles.header}>
           <div className={styles.headerLeft}>
@@ -184,6 +184,9 @@ export default function AdminPage() {
                 <Link href="/admin/create" className={styles.quickActionButton}>
                   ➕ Create Epoch
                 </Link>
+                <Link href="/admin/merkle" className={styles.quickActionButton}>
+                  🌳 Build Merkle Tree
+                </Link>
                 <button className={styles.quickActionButton}>
                   📥 Export Reports
                 </button>
@@ -214,7 +217,7 @@ export default function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className={styles.tableBody}>
-                    {epochs.map((epoch) => (
+                    {adminEpochs.map((epoch) => (
                       <tr key={epoch.epochId} className={styles.tableRow}>
                         <td className={`${styles.tableCell} ${styles.tableCellBold}`}>
                           #{epoch.epochId}
@@ -250,9 +253,10 @@ export default function AdminPage() {
                             {epoch.status === "Expired" && (
                               <button
                                 onClick={() => handleClawback(epoch.epochId)}
+                                disabled={clawingBack[epoch.epochId]}
                                 className={`${styles.actionButton} ${styles.actionButtonRed}`}
                               >
-                                💰 Clawback
+                                {clawingBack[epoch.epochId] ? "⏳ Clawing..." : "💰 Clawback"}
                               </button>
                             )}
                           </div>

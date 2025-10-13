@@ -3,6 +3,9 @@
 import { Wallet, ConnectWallet } from "@coinbase/onchainkit/wallet";
 import { useAccount } from "wagmi";
 import { useState, useEffect } from "react";
+import { useContract, useUserClaims } from "../lib/useContract";
+import { formatTokenAmount } from "../lib/contractIntegration";
+import Navbar from "../components/Navbar";
 import styles from "./page.module.css";
 
 interface EpochData {
@@ -19,54 +22,71 @@ interface EpochData {
 
 export default function ClaimPage() {
   const { isConnected, address } = useAccount();
-  const [epochs, setEpochs] = useState<EpochData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { epochs, loading, claimTokens, getMerkleProof } = useContract();
+  const { userClaims, checkUserClaims } = useUserClaims();
+  const [claiming, setClaiming] = useState<Record<number, boolean>>({});
+  const [userEligibility, setUserEligibility] = useState<Record<number, any>>({});
 
-  // Mock data - in production this would come from contract calls
+  // Check user claims when epochs load
   useEffect(() => {
-    const mockEpochs: EpochData[] = [
-      {
-        epochId: 0,
-        tokenSymbol: "USDC",
-        status: "Active",
-        totalAllocated: "1,000,000",
-        totalClaimed: "750,000",
-        claimRate: 75,
-        timeRemaining: "7 days remaining",
-        userAllocation: "100.0",
-        canClaim: true,
-      },
-      {
-        epochId: 1,
-        tokenSymbol: "DAI",
-        status: "Expired",
-        totalAllocated: "5,000",
-        totalClaimed: "4,500",
-        claimRate: 90,
-        timeRemaining: "Claim period ended",
-        userAllocation: "50.0",
-        canClaim: false,
-      },
-      {
-        epochId: 2,
-        tokenSymbol: "WETH",
-        status: "Active",
-        totalAllocated: "100",
-        totalClaimed: "30",
-        claimRate: 30,
-        timeRemaining: "14 days remaining",
-        userAllocation: "0.5",
-        canClaim: true,
-      },
-    ];
+    if (epochs.length > 0 && address) {
+      const epochIds = epochs.map(epoch => epoch.epochId);
+      checkUserClaims(epochIds);
+      
+      // Check eligibility for each epoch
+      checkEligibility(epochIds);
+    }
+  }, [epochs, address, checkUserClaims]);
+
+  const checkEligibility = async (epochIds: number[]) => {
+    if (!address) return;
     
-    setEpochs(mockEpochs);
-    setLoading(false);
-  }, []);
+    for (const epochId of epochIds) {
+      try {
+        const eligibility = await getMerkleProof(epochId, address);
+        setUserEligibility(prev => ({
+          ...prev,
+          [epochId]: eligibility
+        }));
+      } catch (error) {
+        console.error(`Failed to check eligibility for epoch ${epochId}:`, error);
+        setUserEligibility(prev => ({
+          ...prev,
+          [epochId]: { eligible: false, amount: "0" }
+        }));
+      }
+    }
+  };
 
   const handleClaim = async (epochId: number) => {
-    // TODO: Implement actual claim logic with OnchainKit
-    console.log(`Claiming epoch ${epochId}`);
+    if (!isConnected || !address) return;
+    
+    setClaiming(prev => ({ ...prev, [epochId]: true }));
+    
+    try {
+      // Get Merkle proof from API
+      const proofData = await getMerkleProof(epochId, address);
+      
+      if (!proofData.eligible) {
+        throw new Error('You are not eligible for this epoch');
+      }
+      
+      await claimTokens(epochId, proofData.amount, proofData.proof);
+      
+      // Update eligibility after successful claim
+      setUserEligibility(prev => ({
+        ...prev,
+        [epochId]: { ...proofData, claimed: true }
+      }));
+      
+      // Show success message
+      console.log(`Successfully claimed epoch ${epochId}`);
+    } catch (error) {
+      console.error(`Failed to claim epoch ${epochId}:`, error);
+      // Show error message to user
+    } finally {
+      setClaiming(prev => ({ ...prev, [epochId]: false }));
+    }
   };
 
   if (!isConnected) {
@@ -88,6 +108,7 @@ export default function ClaimPage() {
 
   return (
     <div className={styles.container}>
+      <Navbar />
       <div className={styles.mainContent}>
         <div className={styles.header}>
           <h1 className={styles.title}>Your Token Claims</h1>

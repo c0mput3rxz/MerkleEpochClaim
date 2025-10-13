@@ -1,6 +1,7 @@
 "use client";
+import Navbar from "./components/Navbar";
 import Link from "next/link";
-import { Wallet } from "@coinbase/onchainkit/wallet";
+
 import styles from "./page.module.css";
 
 export default function HomePage() {
@@ -29,23 +30,7 @@ export default function HomePage() {
 
   return (
     <div className={styles.container}>
-      {/* Navigation */}
-      <nav className={styles.nav}>
-        <div className={styles.navContent}>
-          <div className={styles.navLeft}>
-            <h1 className={styles.logo}>MerkleEpoch Claim</h1>
-          </div>
-          <div className={styles.navLinks}>
-            <Link href="/" className={styles.navLink}>Home</Link>
-            <Link href="/claim" className={styles.navLink}>Claim</Link>
-            <Link href="/stats" className={styles.navLink}>Stats</Link>
-            <Link href="/admin" className={styles.navLink}>Admin</Link>
-          </div>
-          <div className={styles.navRight}>
-            <Wallet />
-          </div>
-        </div>
-      </nav>
+      <Navbar />
 
       <div className={styles.mainContent}>
         <div className={styles.content}>
