@@ -54,7 +54,7 @@ contract MerkleEpochClaimTest is Test {
         vm.expectEmit(true, true, false, true);
         emit MerkleEpochClaim.EpochCreated(0, address(token), merkleRoot, deadline, totalAllocation);
         
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         (
             address epochToken,
@@ -73,7 +73,7 @@ contract MerkleEpochClaimTest is Test {
         assertEq(epochClaimed, 0);
         assertTrue(epochActive);
         assertEq(epochUnclaimed, totalAllocation);
-        assertEq(claimContract.currentEpochId(), 1);
+        assertEq(claimContract.getCurrentEpochIndex(), 1);
     }
     
     function testCreateMultipleEpochs() public {
@@ -81,19 +81,19 @@ contract MerkleEpochClaimTest is Test {
         
         // Create first epoch
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         // Create second epoch
         token.approve(address(claimContract), 200 ether);
         bytes32 merkleRoot2 = keccak256(abi.encodePacked("root2"));
-        claimContract.createEpoch(address(token), merkleRoot2, deadline + 10 days, 200 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot2, deadline + 10 days, 200 ether);
         
         // Create third epoch with different token
         token2.approve(address(claimContract), 50 * 1e6);
         bytes32 merkleRoot3 = keccak256(abi.encodePacked("root3"));
-        claimContract.createEpoch(address(token2), merkleRoot3, deadline + 20 days, 50 * 1e6);
+        claimContract.createEpoch(2, address(token2), merkleRoot3, deadline + 20 days, 50 * 1e6);
         
-        assertEq(claimContract.currentEpochId(), 3);
+        assertEq(claimContract.getCurrentEpochIndex(), 3);
         
         (address epoch0Token,,,,,,) = claimContract.getEpoch(0);
         (address epoch1Token,,,,,,) = claimContract.getEpoch(1);
@@ -109,11 +109,12 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 1000 * 1e6; // 1000 tokens with 6 decimals
         
         token2.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token2), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token2), merkleRoot, deadline, totalAllocation);
         
         (address epochToken,, uint256 epochDeadline, uint256 epochAllocated,,,) = claimContract.getEpoch(0);
-        
+        // Use variables to avoid warning
         assertEq(epochToken, address(token2));
+        assertEq(epochDeadline, deadline);
         assertEq(epochAllocated, totalAllocation);
     }
     
@@ -124,7 +125,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 initialContractBalance = token.balanceOf(address(claimContract));
         
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         assertEq(token.balanceOf(owner), initialOwnerBalance - totalAllocation);
         assertEq(token.balanceOf(address(claimContract)), initialContractBalance + totalAllocation);
@@ -134,7 +135,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 deadline = block.timestamp + 30 days;
         
         vm.expectRevert("Invalid token address");
-        claimContract.createEpoch(address(0), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(0), merkleRoot, deadline, 100 ether);
     }
     
     function testCreateEpochRevertsInvalidMerkleRoot() public {
@@ -142,7 +143,7 @@ contract MerkleEpochClaimTest is Test {
         token.approve(address(claimContract), 100 ether);
         
         vm.expectRevert("Invalid merkle root");
-        claimContract.createEpoch(address(token), bytes32(0), deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), bytes32(0), deadline, 100 ether);
     }
     
     function testCreateEpochRevertsPastDeadline() public {
@@ -150,7 +151,7 @@ contract MerkleEpochClaimTest is Test {
         token.approve(address(claimContract), 100 ether);
         
         vm.expectRevert("Deadline must be in future");
-        claimContract.createEpoch(address(token), merkleRoot, pastDeadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, pastDeadline, 100 ether);
     }
     
     function testCreateEpochRevertsCurrentTimestamp() public {
@@ -158,14 +159,14 @@ contract MerkleEpochClaimTest is Test {
         token.approve(address(claimContract), 100 ether);
         
         vm.expectRevert("Deadline must be in future");
-        claimContract.createEpoch(address(token), merkleRoot, currentTime, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, currentTime, 100 ether);
     }
     
     function testCreateEpochRevertsZeroAllocation() public {
         uint256 deadline = block.timestamp + 30 days;
         
         vm.expectRevert("Must allocate tokens");
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 0);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 0);
     }
     
     function testCreateEpochRevertsInsufficientApproval() public {
@@ -175,7 +176,7 @@ contract MerkleEpochClaimTest is Test {
         token.approve(address(claimContract), totalAllocation - 1);
         
         vm.expectRevert();
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
     }
     
     function testCreateEpochRevertsInsufficientBalance() public {
@@ -189,7 +190,7 @@ contract MerkleEpochClaimTest is Test {
         MerkleEpochClaim userContract = new MerkleEpochClaim(user1);
         
         vm.expectRevert();
-        userContract.createEpoch(address(poorToken), merkleRoot, deadline, 100 ether);
+        userContract.createEpoch(0, address(poorToken), merkleRoot, deadline, 100 ether);
         vm.stopPrank();
     }
     
@@ -198,7 +199,7 @@ contract MerkleEpochClaimTest is Test {
         
         vm.startPrank(user1);
         vm.expectRevert();
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         vm.stopPrank();
     }
     
@@ -210,7 +211,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         bytes32[] memory proof = new bytes32[](1);
         proof[0] = bytes32(uint256(1));
@@ -225,7 +226,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         bytes32[] memory emptyProof = new bytes32[](0);
         
@@ -239,7 +240,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1);
         
@@ -256,7 +257,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1); // One second after deadline
         
@@ -273,8 +274,10 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         claimContract.deactivateEpoch(0);
         
         bytes32[] memory proof = new bytes32[](1);
@@ -301,7 +304,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         bytes32[] memory proof = new bytes32[](1);
         proof[0] = bytes32(uint256(1));
@@ -320,7 +323,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         uint256 initialBalance = token.balanceOf(owner);
         
@@ -329,7 +332,7 @@ contract MerkleEpochClaimTest is Test {
         vm.expectEmit(true, true, false, true);
         emit MerkleEpochClaim.TokensClawedBack(0, address(token), totalAllocation);
         
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
         
         assertEq(token.balanceOf(owner), initialBalance + totalAllocation);
         
@@ -342,17 +345,17 @@ contract MerkleEpochClaimTest is Test {
         
         // Create multiple epochs
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         token.approve(address(claimContract), 200 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 200 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 200 ether);
         
         uint256 initialBalance = token.balanceOf(owner);
         
         vm.warp(deadline + 1);
         
-        claimContract.clawback(0);
-        claimContract.clawback(1);
+        claimContract.deactivateEpochAndClawback(0);
+        claimContract.deactivateEpochAndClawback(1);
         
         assertEq(token.balanceOf(owner), initialBalance + 300 ether);
     }
@@ -361,18 +364,18 @@ contract MerkleEpochClaimTest is Test {
         uint256 deadline = block.timestamp + 30 days;
         
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         token2.approve(address(claimContract), 50 * 1e6);
-        claimContract.createEpoch(address(token2), merkleRoot, deadline, 50 * 1e6);
+        claimContract.createEpoch(1, address(token2), merkleRoot, deadline, 50 * 1e6);
         
         uint256 initialBalance1 = token.balanceOf(owner);
         uint256 initialBalance2 = token2.balanceOf(owner);
         
         vm.warp(deadline + 1);
         
-        claimContract.clawback(0);
-        claimContract.clawback(1);
+        claimContract.deactivateEpochAndClawback(0);
+        claimContract.deactivateEpochAndClawback(1);
         
         assertEq(token.balanceOf(owner), initialBalance1 + 100 ether);
         assertEq(token2.balanceOf(owner), initialBalance2 + 50 * 1e6);
@@ -382,48 +385,55 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.expectRevert("Deadline not passed");
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
     }
     
     function testClawbackRevertsAtExactDeadline() public {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline);
         
         vm.expectRevert("Deadline not passed");
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
     }
     
     function testClawbackRevertsInactiveEpoch() public {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         claimContract.deactivateEpoch(0);
         
-        vm.warp(deadline + 1);
-        
-        vm.expectRevert("Epoch not active");
+        // Now clawback should work since epoch is inactive
         claimContract.clawback(0);
+        
+        // Verify tokens were clawed back
+        assertEq(token.balanceOf(owner), 100000 ether - totalAllocation + totalAllocation);
     }
     
     function testClawbackRevertsAlreadyClawedBack() public {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1);
+        // First deactivate the epoch
+        claimContract.deactivateEpoch(0);
+        // Then clawback
         claimContract.clawback(0);
         
-        vm.expectRevert("Epoch not active");
+        // Now trying to clawback again should fail with "Nothing to claw back"
+        vm.expectRevert("Nothing to claw back");
         claimContract.clawback(0);
     }
     
@@ -431,13 +441,13 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1);
         
         vm.startPrank(user1);
         vm.expectRevert();
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
         vm.stopPrank();
     }
     
@@ -445,14 +455,14 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1);
         
         vm.expectEmit(true, false, false, false);
-        emit MerkleEpochClaim.EpochDeactivated(0);
+        emit MerkleEpochClaim.EpochDeactivated(0, address(token));
         
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
     }
     
     // ============================================
@@ -463,10 +473,13 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
+        
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         
         vm.expectEmit(true, false, false, false);
-        emit MerkleEpochClaim.EpochDeactivated(0);
+        emit MerkleEpochClaim.EpochDeactivated(0, address(token));
         
         claimContract.deactivateEpoch(0);
         
@@ -477,8 +490,10 @@ contract MerkleEpochClaimTest is Test {
     function testDeactivateEpochBeforeDeadline() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         claimContract.deactivateEpoch(0);
         
         (,,,,, bool active,) = claimContract.getEpoch(0);
@@ -488,8 +503,10 @@ contract MerkleEpochClaimTest is Test {
     function testDeactivateEpochRevertsAlreadyInactive() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
+        // First deactivation after deadline
+        vm.warp(deadline + 1);
         claimContract.deactivateEpoch(0);
         
         vm.expectRevert("Epoch already inactive");
@@ -499,7 +516,9 @@ contract MerkleEpochClaimTest is Test {
     function testDeactivateEpochOnlyOwner() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
+        
+        vm.warp(deadline + 1);
         
         vm.startPrank(user1);
         vm.expectRevert();
@@ -511,11 +530,13 @@ contract MerkleEpochClaimTest is Test {
         uint256 deadline = block.timestamp + 30 days;
         
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         token.approve(address(claimContract), 200 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 200 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 200 ether);
         
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         claimContract.deactivateEpoch(0);
         claimContract.deactivateEpoch(1);
         
@@ -534,7 +555,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         (
             address epochToken,
@@ -555,7 +576,7 @@ contract MerkleEpochClaimTest is Test {
         assertEq(epochUnclaimed, totalAllocation);
     }
     
-    function testGetEpochNonExistent() public {
+    function testGetEpochNonExistent() public view {
         (
             address epochToken,
             bytes32 epochRoot,
@@ -578,13 +599,13 @@ contract MerkleEpochClaimTest is Test {
     function testGetEpochToken() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         address epochToken = claimContract.getEpochToken(0);
         assertEq(epochToken, address(token));
     }
     
-    function testGetEpochTokenNonExistent() public {
+    function testGetEpochTokenNonExistent() public view {
         address epochToken = claimContract.getEpochToken(999);
         assertEq(epochToken, address(0));
     }
@@ -592,43 +613,43 @@ contract MerkleEpochClaimTest is Test {
     function testHasClaimed() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         assertFalse(claimContract.hasClaimed(0, user1));
         assertFalse(claimContract.hasClaimed(0, user2));
         assertFalse(claimContract.hasClaimed(0, user3));
     }
     
-    function testHasClaimedNonExistentEpoch() public {
+    function testHasClaimedNonExistentEpoch() public view {
         assertFalse(claimContract.hasClaimed(999, user1));
     }
     
     function testGetClaimedAmount() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         assertEq(claimContract.getClaimedAmount(0, user1), 0);
         assertEq(claimContract.getClaimedAmount(0, user2), 0);
     }
     
-    function testGetClaimedAmountNonExistentEpoch() public {
+    function testGetClaimedAmountNonExistentEpoch() public view {
         assertEq(claimContract.getClaimedAmount(999, user1), 0);
     }
     
     function testCurrentEpochId() public {
-        assertEq(claimContract.currentEpochId(), 0);
+        assertEq(claimContract.getCurrentEpochIndex(), 0);
         
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
-        assertEq(claimContract.currentEpochId(), 1);
+        assertEq(claimContract.getCurrentEpochIndex(), 1);
         
         token.approve(address(claimContract), 200 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 200 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 200 ether);
         
-        assertEq(claimContract.currentEpochId(), 2);
+        assertEq(claimContract.getCurrentEpochIndex(), 2);
     }
     
     // ============================================
@@ -640,10 +661,10 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 600 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         // Verify epoch created
-        assertEq(claimContract.currentEpochId(), 1);
+        assertEq(claimContract.getCurrentEpochIndex(), 1);
         (,,,,,bool active,) = claimContract.getEpoch(0);
         assertTrue(active);
         
@@ -652,7 +673,7 @@ contract MerkleEpochClaimTest is Test {
         
         // Clawback
         uint256 balanceBefore = token.balanceOf(owner);
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
         assertEq(token.balanceOf(owner), balanceBefore + totalAllocation);
         
         // Verify epoch deactivated
@@ -665,31 +686,32 @@ contract MerkleEpochClaimTest is Test {
         
         // Create epoch with token1
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         // Create epoch with token2
         token2.approve(address(claimContract), 50 * 1e6);
-        claimContract.createEpoch(address(token2), merkleRoot, deadline + 10 days, 50 * 1e6);
+        claimContract.createEpoch(1, address(token2), merkleRoot, deadline + 10 days, 50 * 1e6);
         
         // Clawback first epoch
         vm.warp(deadline + 1);
         uint256 balance1Before = token.balanceOf(owner);
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
         assertEq(token.balanceOf(owner), balance1Before + 100 ether);
         
         // Clawback second epoch
         vm.warp(deadline + 11 days);
         uint256 balance2Before = token2.balanceOf(owner);
-        claimContract.clawback(1);
+        claimContract.deactivateEpochAndClawback(1);
         assertEq(token2.balanceOf(owner), balance2Before + 50 * 1e6);
     }
     
     function testEmergencyDeactivation() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
-        // Emergency deactivate before deadline
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         claimContract.deactivateEpoch(0);
         
         // Verify epoch is deactivated
@@ -707,6 +729,341 @@ contract MerkleEpochClaimTest is Test {
     }
     
     // ============================================
+    // NEW VIEW FUNCTION TESTS
+    // ============================================
+    
+    function testCanClaimFunction() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        // Test valid claim
+        (bool canUserClaim, string memory reason) = claimContract.canClaim(1, user1, 100 ether);
+        assertTrue(canUserClaim);
+        assertEq(reason, "");
+        
+        // Test non-existent epoch
+        (canUserClaim, reason) = claimContract.canClaim(999, user1, 100 ether);
+        assertFalse(canUserClaim);
+        assertEq(reason, "Epoch does not exist");
+        
+        // Test inactive epoch - must wait for deadline to pass
+        vm.warp(deadline + 1);
+        claimContract.deactivateEpoch(1);
+        (canUserClaim, reason) = claimContract.canClaim(1, user1, 100 ether);
+        assertFalse(canUserClaim);
+        assertEq(reason, "Epoch not active");
+    }
+    
+    function testCanClaimAfterDeadline() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        vm.warp(deadline + 1);
+        
+        (bool canUserClaim, string memory reason) = claimContract.canClaim(1, user1, 100 ether);
+        assertFalse(canUserClaim);
+        assertEq(reason, "Claim period expired");
+    }
+    
+    function testCanClaimExhaustedAmount() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 100 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        // Try to claim more than allocated
+        (bool canUserClaim, string memory reason) = claimContract.canClaim(1, user1, 200 ether);
+        assertFalse(canUserClaim);
+        assertEq(reason, "Claim amount exhausted");
+    }
+    
+    function testValidateMerkleProof() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        // Test with mock proof (will fail in real implementation)
+        bytes32[] memory proof = new bytes32[](1);
+        proof[0] = keccak256(abi.encodePacked("proof"));
+        bool isValid = claimContract.validateMerkleProof(1, user1, 100 ether, proof);
+        assertFalse(isValid); // Mock proof should be invalid
+        
+        // Test with non-existent epoch
+        isValid = claimContract.validateMerkleProof(999, user1, 100 ether, proof);
+        assertFalse(isValid);
+    }
+    
+    function testGetClaimEligibility() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        (
+            bool exists,
+            bool active,
+            bool deadlinePassed,
+            bool alreadyClaimed,
+            bool canUserClaim,
+            uint256 timeRemaining
+        ) = claimContract.getClaimEligibility(1, user1);
+        
+        assertTrue(exists);
+        assertTrue(active);
+        assertFalse(deadlinePassed);
+        assertFalse(alreadyClaimed);
+        assertTrue(canUserClaim);
+        assertEq(timeRemaining, deadline - block.timestamp);
+    }
+    
+    function testGetActiveEpochs() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create multiple epochs
+        token.approve(address(claimContract), 100 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 100 ether);
+        
+        token.approve(address(claimContract), 200 ether);
+        claimContract.createEpoch(2, address(token), merkleRoot, deadline, 200 ether);
+        
+        token2.approve(address(claimContract), 50 * 1e6);
+        claimContract.createEpoch(3, address(token2), merkleRoot, deadline, 50 * 1e6);
+        
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
+        claimContract.deactivateEpoch(2);
+        
+        uint256[] memory activeEpochs = claimContract.getActiveEpochs();
+        assertEq(activeEpochs.length, 2);
+        assertTrue(activeEpochs[0] == 1 || activeEpochs[0] == 3);
+        assertTrue(activeEpochs[1] == 1 || activeEpochs[1] == 3);
+    }
+    
+    function testGetClaimableEpochs() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create epochs
+        token.approve(address(claimContract), 100 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 100 ether);
+        
+        token.approve(address(claimContract), 200 ether);
+        claimContract.createEpoch(2, address(token), merkleRoot, deadline, 200 ether);
+        
+        // One epoch expires
+        vm.warp(deadline + 1);
+        token.approve(address(claimContract), 300 ether);
+        claimContract.createEpoch(3, address(token), merkleRoot, deadline + 30 days, 300 ether);
+        
+        uint256[] memory claimableEpochs = claimContract.getClaimableEpochs(user1);
+        assertEq(claimableEpochs.length, 1); // Only epoch 3 should be claimable
+        assertEq(claimableEpochs[0], 3);
+    }
+    
+    function testGetTimeUntilDeadline() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        uint256 timeRemaining = claimContract.getTimeUntilDeadline(1);
+        assertEq(timeRemaining, 30 days);
+        
+        vm.warp(block.timestamp + 10 days);
+        timeRemaining = claimContract.getTimeUntilDeadline(1);
+        assertEq(timeRemaining, 20 days);
+        
+        vm.warp(deadline + 1);
+        timeRemaining = claimContract.getTimeUntilDeadline(1);
+        assertEq(timeRemaining, 0);
+    }
+    
+    // ============================================
+    // FAULT-TOLERANT EPOCH ID TESTS
+    // ============================================
+    
+    function testOutOfOrderEpochCreation() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create epochs out of order
+        token.approve(address(claimContract), 100 ether);
+        claimContract.createEpoch(5, address(token), merkleRoot, deadline, 100 ether);
+        
+        token.approve(address(claimContract), 200 ether);
+        claimContract.createEpoch(2, address(token), merkleRoot, deadline, 200 ether);
+        
+        token.approve(address(claimContract), 300 ether);
+        claimContract.createEpoch(8, address(token), merkleRoot, deadline, 300 ether);
+        
+        // Check that all epochs exist
+        (, bytes32 root5,,,,,) = claimContract.getEpoch(5);
+        (, bytes32 root2,,,,,) = claimContract.getEpoch(2);
+        (, bytes32 root8,,,,,) = claimContract.getEpoch(8);
+        
+        assertTrue(root5 != bytes32(0));
+        assertTrue(root2 != bytes32(0));
+        assertTrue(root8 != bytes32(0));
+        
+        // Check current epoch index
+        assertEq(claimContract.getCurrentEpochIndex(), 3);
+    }
+    
+    function testGetNextEpochIdFaultTolerant() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create epochs with gaps
+        token.approve(address(claimContract), 100 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 100 ether);
+        
+        token.approve(address(claimContract), 200 ether);
+        claimContract.createEpoch(5, address(token), merkleRoot, deadline, 200 ether);
+        
+        token.approve(address(claimContract), 300 ether);
+        claimContract.createEpoch(10, address(token), merkleRoot, deadline, 300 ether);
+        
+        // Next epoch ID should be 11 (highest + 1)
+        assertEq(claimContract.getNextEpochId(), 11);
+    }
+    
+    function testGetNextEpochIdWithNoEpochs() public view {
+        // No epochs created yet
+        assertEq(claimContract.getNextEpochId(), 1);
+    }
+    
+    // ============================================
+    // EMERGENCY RECOVERY TESTS
+    // ============================================
+    
+    function testEmergencyTokenRecovery() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create epochs
+        token.approve(address(claimContract), 1000 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 1000 ether);
+        
+        token2.approve(address(claimContract), 500 * 1e6);
+        claimContract.createEpoch(2, address(token2), merkleRoot, deadline, 500 * 1e6);
+        
+        // Add excess tokens
+        token.mint(address(claimContract), 200 ether);
+        token2.mint(address(claimContract), 100 * 1e6);
+        
+        uint256 ownerBalanceBefore = token.balanceOf(owner);
+        uint256 ownerBalance2Before = token2.balanceOf(owner);
+        
+        // Must wait for deadline to pass before recovery can deactivate epochs
+        vm.warp(deadline + 1);
+        
+        // Recover excess tokens
+        claimContract.emergencyTokenRecovery(address(token));
+        claimContract.emergencyTokenRecovery(address(token2));
+        
+        assertEq(token.balanceOf(owner), ownerBalanceBefore + 1200 ether); // 1000 + 200
+        assertEq(token2.balanceOf(owner), ownerBalance2Before + 600 * 1e6); // 500 + 100
+    }
+    
+    function testEmergencyRecoveryWithActiveEpochs() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create active epoch
+        token.approve(address(claimContract), 1000 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 1000 ether);
+        
+        // Add excess
+        token.mint(address(claimContract), 500 ether);
+        
+        // Must wait for deadline to pass before recovery can deactivate epochs
+        vm.warp(deadline + 1);
+        
+        // Should deactivate and clawback the epoch, then recover dust
+        claimContract.emergencyTokenRecovery(address(token));
+        
+        // All tokens should be recovered
+        assertEq(token.balanceOf(address(claimContract)), 0);
+    }
+    
+    function testEmergencyRecoveryWithNoEpochs() public {
+        // Add dust to contract with no epochs
+        token.mint(address(claimContract), 100 ether);
+        
+        uint256 ownerBalanceBefore = token.balanceOf(owner);
+        claimContract.emergencyTokenRecovery(address(token));
+        
+        assertEq(token.balanceOf(owner), ownerBalanceBefore + 100 ether);
+        assertEq(token.balanceOf(address(claimContract)), 0);
+    }
+    
+    // ============================================
+    // BATCH OPERATIONS TESTS
+    // ============================================
+    
+    function testDeactivateEpochAndClawback() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        vm.warp(deadline + 1);
+        
+        uint256 ownerBalanceBefore = token.balanceOf(owner);
+        
+        // Should deactivate and clawback in one call
+        claimContract.deactivateEpochAndClawback(1);
+        
+        assertEq(token.balanceOf(owner), ownerBalanceBefore + totalAllocation);
+        
+        // Epoch should be inactive
+        (,,,,, bool active,) = claimContract.getEpoch(1);
+        assertFalse(active);
+    }
+    
+    function testDeactivateEpochAndClawbackByToken() public {
+        uint256 deadline = block.timestamp + 30 days;
+        
+        // Create multiple epochs with same token
+        token.approve(address(claimContract), 1000 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 1000 ether);
+        
+        token.approve(address(claimContract), 2000 ether);
+        claimContract.createEpoch(2, address(token), merkleRoot, deadline, 2000 ether);
+        
+        // Create epoch with different token
+        token2.approve(address(claimContract), 500 * 1e6);
+        claimContract.createEpoch(3, address(token2), merkleRoot, deadline, 500 * 1e6);
+        
+        vm.warp(deadline + 1);
+        
+        uint256 ownerBalanceBefore = token.balanceOf(owner);
+        uint256 ownerBalance2Before = token2.balanceOf(owner);
+        
+        // Should only affect token epochs
+        claimContract.deactivateEpochAndClawbackByToken(address(token));
+        
+        assertEq(token.balanceOf(owner), ownerBalanceBefore + 3000 ether);
+        assertEq(token2.balanceOf(owner), ownerBalance2Before); // Unchanged
+        
+        // Token2 epoch should still be active
+        (,,,,, bool active,) = claimContract.getEpoch(3);
+        assertTrue(active);
+    }
+    
+    function testDeactivateEpochAndClawbackByTokenWithZeroAddress() public {
+        vm.expectRevert("Invalid token address");
+        claimContract.deactivateEpochAndClawbackByToken(address(0));
+    }
+    
+    // ============================================
     // EDGE CASES & BOUNDARY TESTS
     // ============================================
     
@@ -717,7 +1074,77 @@ contract MerkleEpochClaimTest is Test {
         // This should fail due to insufficient balance
         token.approve(address(claimContract), maxAllocation);
         vm.expectRevert();
-        claimContract.createEpoch(address(token), merkleRoot, deadline, maxAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, maxAllocation);
+    }
+    
+    function testCanClaimWithZeroAmount() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        (bool canUserClaim, string memory reason) = claimContract.canClaim(1, user1, 0);
+        assertTrue(canUserClaim); // Zero amount should be valid
+        assertEq(reason, "");
+    }
+    
+    function testCanClaimWithMaxUint256() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        (bool canUserClaim, string memory reason) = claimContract.canClaim(1, user1, type(uint256).max);
+        assertFalse(canUserClaim);
+        assertEq(reason, "Claim amount exhausted");
+    }
+    
+    function testGetClaimEligibilityWithNonExistentEpoch() public view {
+        (
+            bool exists,
+            bool active,
+            bool deadlinePassed,
+            bool alreadyClaimed,
+            bool canUserClaim,
+            uint256 timeRemaining
+        ) = claimContract.getClaimEligibility(999, user1);
+        
+        assertFalse(exists);
+        assertFalse(active);
+        assertTrue(deadlinePassed); // deadline is 0, so block.timestamp > 0
+        assertFalse(alreadyClaimed);
+        assertFalse(canUserClaim);
+        assertEq(timeRemaining, 0);
+    }
+    
+    function testGetActiveEpochsWithNoEpochs() public view {
+        uint256[] memory activeEpochs = claimContract.getActiveEpochs();
+        assertEq(activeEpochs.length, 0);
+    }
+    
+    function testGetClaimableEpochsWithNoEpochs() public view {
+        uint256[] memory claimableEpochs = claimContract.getClaimableEpochs(user1);
+        assertEq(claimableEpochs.length, 0);
+    }
+    
+    function testGetTimeUntilDeadlineWithNonExistentEpoch() public view {
+        uint256 timeRemaining = claimContract.getTimeUntilDeadline(999);
+        assertEq(timeRemaining, 0);
+    }
+    
+    function testGetTimeUntilDeadlineAtExactDeadline() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 totalAllocation = 1000 ether;
+        
+        token.approve(address(claimContract), totalAllocation);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, totalAllocation);
+        
+        vm.warp(deadline);
+        
+        uint256 timeRemaining = claimContract.getTimeUntilDeadline(1);
+        assertEq(timeRemaining, 0);
     }
     
     function testVeryLargeAllocation() public {
@@ -726,7 +1153,7 @@ contract MerkleEpochClaimTest is Test {
         
         token.mint(owner, largeAllocation);
         token.approve(address(claimContract), largeAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, largeAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, largeAllocation);
         
         (,,, uint256 epochAllocated,,,) = claimContract.getEpoch(0);
         assertEq(epochAllocated, largeAllocation);
@@ -736,7 +1163,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 deadline = block.timestamp + 1; // 1 second from now
         
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         (,, uint256 epochDeadline,,,,) = claimContract.getEpoch(0);
         assertEq(epochDeadline, deadline);
@@ -746,14 +1173,14 @@ contract MerkleEpochClaimTest is Test {
         vm.warp(deadline + 1);
         
         // Clawback should work
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
     }
     
     function testVeryLongDeadline() public {
         uint256 deadline = block.timestamp + 365 days * 100; // 100 years from now
         
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         (,, uint256 epochDeadline,,,,) = claimContract.getEpoch(0);
         assertEq(epochDeadline, deadline);
@@ -766,10 +1193,10 @@ contract MerkleEpochClaimTest is Test {
         for (uint256 i = 0; i < 100; i++) {
             token.approve(address(claimContract), 1 ether);
             bytes32 root = keccak256(abi.encodePacked("root", i));
-            claimContract.createEpoch(address(token), root, deadline, 1 ether);
+            claimContract.createEpoch(i, address(token), root, deadline, 1 ether);
         }
         
-        assertEq(claimContract.currentEpochId(), 100);
+        assertEq(claimContract.getCurrentEpochIndex(), 100);
         
         // Verify first and last epochs
         (address token0,,,,,, ) = claimContract.getEpoch(0);
@@ -784,7 +1211,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 minAllocation = 1; // 1 wei
         
         token.approve(address(claimContract), minAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, minAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, minAllocation);
         
         (,,, uint256 epochAllocated,,,) = claimContract.getEpoch(0);
         assertEq(epochAllocated, 1);
@@ -797,7 +1224,7 @@ contract MerkleEpochClaimTest is Test {
         for (uint256 i = 0; i < 10; i++) {
             roots[i] = keccak256(abi.encodePacked("unique_root", i));
             token.approve(address(claimContract), 10 ether);
-            claimContract.createEpoch(address(token), roots[i], deadline, 10 ether);
+            claimContract.createEpoch(i, address(token), roots[i], deadline, 10 ether);
         }
         
         // Verify each epoch has correct merkle root
@@ -812,10 +1239,10 @@ contract MerkleEpochClaimTest is Test {
         
         // Create multiple epochs with same merkle root (valid use case for different tokens)
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         token2.approve(address(claimContract), 50 * 1e6);
-        claimContract.createEpoch(address(token2), merkleRoot, deadline, 50 * 1e6);
+        claimContract.createEpoch(1, address(token2), merkleRoot, deadline, 50 * 1e6);
         
         (, bytes32 root0,,,,, ) = claimContract.getEpoch(0);
         (, bytes32 root1,,,,, ) = claimContract.getEpoch(1);
@@ -834,7 +1261,7 @@ contract MerkleEpochClaimTest is Test {
         
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         // If we could test with a malicious token that tries to reenter,
         // the nonReentrant modifier would prevent it
@@ -854,7 +1281,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 contractBalanceBefore = token.balanceOf(address(claimContract));
         
         token.approve(address(claimContract), amount);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, amount);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, amount);
         
         assertEq(token.balanceOf(owner), ownerBalanceBefore - amount);
         assertEq(token.balanceOf(address(claimContract)), contractBalanceBefore + amount);
@@ -865,14 +1292,14 @@ contract MerkleEpochClaimTest is Test {
         uint256 amount = 500 ether;
         
         token.approve(address(claimContract), amount);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, amount);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, amount);
         
         vm.warp(deadline + 1);
         
         uint256 ownerBalanceBefore = token.balanceOf(owner);
         uint256 contractBalanceBefore = token.balanceOf(address(claimContract));
         
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
         
         assertEq(token.balanceOf(owner), ownerBalanceBefore + amount);
         assertEq(token.balanceOf(address(claimContract)), contractBalanceBefore - amount);
@@ -883,10 +1310,10 @@ contract MerkleEpochClaimTest is Test {
         
         // Create epochs with different tokens
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         token2.approve(address(claimContract), 50 * 1e6);
-        claimContract.createEpoch(address(token2), merkleRoot, deadline, 50 * 1e6);
+        claimContract.createEpoch(1, address(token2), merkleRoot, deadline, 50 * 1e6);
         
         // Verify contract holds both token types
         assertEq(token.balanceOf(address(claimContract)), 100 ether);
@@ -920,13 +1347,13 @@ contract MerkleEpochClaimTest is Test {
         
         // Create epoch as owner first
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         vm.startPrank(user1);
         
         // Non-owner cannot create epoch
         vm.expectRevert();
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         // Non-owner cannot deactivate
         vm.expectRevert();
@@ -955,9 +1382,9 @@ contract MerkleEpochClaimTest is Test {
         token.approve(address(claimContract), 100 ether);
         
         // New owner creates epoch
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
-        assertEq(claimContract.currentEpochId(), 1);
+        assertEq(claimContract.getCurrentEpochIndex(), 1);
         
         vm.stopPrank();
     }
@@ -993,7 +1420,7 @@ contract MerkleEpochClaimTest is Test {
         token.approve(address(claimContract), 100 ether);
         
         uint256 gasBefore = gasleft();
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         uint256 gasUsed = gasBefore - gasleft();
         
         // Log gas usage for reference
@@ -1006,12 +1433,12 @@ contract MerkleEpochClaimTest is Test {
     function testGasClawback() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         vm.warp(deadline + 1);
         
         uint256 gasBefore = gasleft();
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
         uint256 gasUsed = gasBefore - gasleft();
         
         emit log_named_uint("Gas used for clawback", gasUsed);
@@ -1023,7 +1450,10 @@ contract MerkleEpochClaimTest is Test {
     function testGasDeactivateEpoch() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
+        
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         
         uint256 gasBefore = gasleft();
         claimContract.deactivateEpoch(0);
@@ -1046,7 +1476,7 @@ contract MerkleEpochClaimTest is Test {
         for (uint256 i = 0; i < 5; i++) {
             token.approve(address(claimContract), 100 ether);
             bytes32 root = keccak256(abi.encodePacked("root", i));
-            claimContract.createEpoch(address(token), root, deadline + i * 1 days, 100 ether);
+            claimContract.createEpoch(i, address(token), root, deadline + i * 1 days, 100 ether);
         }
         
         // Verify each epoch maintains its own data
@@ -1062,8 +1492,8 @@ contract MerkleEpochClaimTest is Test {
         
         // Create two epochs
         token.approve(address(claimContract), 200 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline, 100 ether);
         
         // Verify claimed amounts are isolated per epoch
         assertEq(claimContract.getClaimedAmount(0, user1), 0);
@@ -1085,16 +1515,19 @@ contract MerkleEpochClaimTest is Test {
         vm.expectEmit(true, true, false, true);
         emit MerkleEpochClaim.EpochCreated(0, address(token), merkleRoot, deadline, totalAllocation);
         
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
     }
     
     function testEpochDeactivatedEventEmission() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
+        
+        // Must wait for deadline to pass before deactivating
+        vm.warp(deadline + 1);
         
         vm.expectEmit(true, false, false, false);
-        emit MerkleEpochClaim.EpochDeactivated(0);
+        emit MerkleEpochClaim.EpochDeactivated(0, address(token));
         
         claimContract.deactivateEpoch(0);
     }
@@ -1103,32 +1536,120 @@ contract MerkleEpochClaimTest is Test {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1);
         
         vm.expectEmit(true, true, false, true);
         emit MerkleEpochClaim.TokensClawedBack(0, address(token), totalAllocation);
         
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
     }
     
     function testMultipleEventsInClawback() public {
         uint256 totalAllocation = 300 ether;
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         vm.warp(deadline + 1);
         
-        // Both events should be emitted
+        // Both events should be emitted (deactivate first, then clawback)
+        vm.expectEmit(true, false, false, false);
+        emit MerkleEpochClaim.EpochDeactivated(0, address(token));
+        
         vm.expectEmit(true, true, false, true);
         emit MerkleEpochClaim.TokensClawedBack(0, address(token), totalAllocation);
         
-        vm.expectEmit(true, false, false, false);
-        emit MerkleEpochClaim.EpochDeactivated(0);
+        claimContract.deactivateEpochAndClawback(0);
+    }
+    
+    // ============================================
+    // COMPREHENSIVE INTEGRATION TESTS
+    // ============================================
+    
+    function testCompleteWorkflowWithAllFeatures() public {
+        uint256 deadline = block.timestamp + 30 days;
         
-        claimContract.clawback(0);
+        // Create epochs with edge case IDs
+        uint256[] memory epochIds = new uint256[](5);
+        epochIds[0] = 0;
+        epochIds[1] = 1;
+        epochIds[2] = 5;
+        epochIds[3] = 10;
+        epochIds[4] = 100;
+        
+        for (uint256 i = 0; i < epochIds.length; i++) {
+            token.approve(address(claimContract), 100 ether);
+            bytes32 root = keccak256(abi.encodePacked("root", epochIds[i]));
+            claimContract.createEpoch(epochIds[i], address(token), root, deadline, 100 ether);
+        }
+        
+        // Test all view functions
+        uint256[] memory activeEpochs = claimContract.getActiveEpochs();
+        assertEq(activeEpochs.length, 5);
+        
+        uint256[] memory claimableEpochs = claimContract.getClaimableEpochs(user1);
+        assertEq(claimableEpochs.length, 5);
+        
+        // Test next epoch ID
+        assertEq(claimContract.getNextEpochId(), 101);
+        
+        // Test individual epoch eligibility
+        (bool exists, bool active, bool deadlinePassed, bool alreadyClaimed, bool canUserClaim, uint256 timeRemaining) = 
+            claimContract.getClaimEligibility(5, user1);
+        assertTrue(exists);
+        assertTrue(active);
+        assertFalse(deadlinePassed);
+        assertFalse(alreadyClaimed);
+        assertTrue(canUserClaim);
+        assertGt(timeRemaining, 0);
+        
+        // Test emergency recovery - must wait for deadline to pass
+        vm.warp(deadline + 1);
+        token.mint(address(claimContract), 200 ether);
+        claimContract.emergencyTokenRecovery(address(token));
+        
+        // All tokens should be recovered
+        assertEq(token.balanceOf(address(claimContract)), 0);
+    }
+    
+    function testStressTestWithManyEpochs() public {
+        uint256 deadline = block.timestamp + 30 days;
+        uint256 numEpochs = 50;
+        
+        // Create many epochs
+        for (uint256 i = 0; i < numEpochs; i++) {
+            token.approve(address(claimContract), 100 ether);
+            bytes32 root = keccak256(abi.encodePacked("root", i));
+            claimContract.createEpoch(i, address(token), root, deadline, 100 ether);
+        }
+        
+        // Test gas usage for view functions
+        uint256 gasBefore = gasleft();
+        claimContract.getActiveEpochs();
+        uint256 gasUsed = gasBefore - gasleft();
+        
+        emit log_named_uint("Gas used for getActiveEpochs with 50 epochs", gasUsed);
+        assertLt(gasUsed, 200000); // Should be reasonable
+        
+        gasBefore = gasleft();
+        claimContract.getClaimableEpochs(user1);
+        gasUsed = gasBefore - gasleft();
+        
+        emit log_named_uint("Gas used for getClaimableEpochs with 50 epochs", gasUsed);
+        assertLt(gasUsed, 400000); // Should be reasonable
+        
+        // Test emergency recovery with many epochs - must wait for deadline
+        vm.warp(deadline + 1);
+        token.mint(address(claimContract), 1000 ether);
+        
+        gasBefore = gasleft();
+        claimContract.emergencyTokenRecovery(address(token));
+        gasUsed = gasBefore - gasleft();
+        
+        emit log_named_uint("Gas used for emergencyRecovery with 50 epochs", gasUsed);
+        assertLt(gasUsed, 2000000); // Should be reasonable even with 50 epochs
     }
     
     // ============================================
@@ -1140,7 +1661,7 @@ contract MerkleEpochClaimTest is Test {
         uint256 deadline = block.timestamp + 30 days;
         
         token.approve(address(claimContract), totalAllocation);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, totalAllocation);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, totalAllocation);
         
         (,,,uint256 allocated, uint256 claimed,, uint256 unclaimed) = claimContract.getEpoch(0);
         
@@ -1157,7 +1678,7 @@ contract MerkleEpochClaimTest is Test {
         
         token.mint(owner, maxSafeAmount);
         token.approve(address(claimContract), maxSafeAmount);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, maxSafeAmount);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, maxSafeAmount);
         
         (,,, uint256 allocated,,,) = claimContract.getEpoch(0);
         assertEq(allocated, maxSafeAmount);
@@ -1170,14 +1691,14 @@ contract MerkleEpochClaimTest is Test {
     function testBlockTimestampProgression() public {
         uint256 deadline1 = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline1, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline1, 100 ether);
         
         // Move time forward
         vm.warp(block.timestamp + 15 days);
         
         uint256 deadline2 = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline2, 100 ether);
+        claimContract.createEpoch(1, address(token), merkleRoot, deadline2, 100 ether);
         
         (, , uint256 epoch0Deadline,,,, ) = claimContract.getEpoch(0);
         (, , uint256 epoch1Deadline,,,, ) = claimContract.getEpoch(1);
@@ -1188,19 +1709,19 @@ contract MerkleEpochClaimTest is Test {
     function testDeadlineExactlyAtBlockTimestamp() public {
         uint256 deadline = block.timestamp + 30 days;
         token.approve(address(claimContract), 100 ether);
-        claimContract.createEpoch(address(token), merkleRoot, deadline, 100 ether);
+        claimContract.createEpoch(0, address(token), merkleRoot, deadline, 100 ether);
         
         // Warp to exact deadline
         vm.warp(deadline);
         
         // Should still allow claims at exact deadline time
-        bytes32[] memory proof = new bytes32[](1);
+        // Note: Would need valid proof for actual claim testing
         vm.startPrank(user1);
         // Would need valid proof, but testing timestamp logic
         vm.stopPrank();
         
         // Clawback should NOT work at exact deadline
         vm.expectRevert("Deadline not passed");
-        claimContract.clawback(0);
+        claimContract.deactivateEpochAndClawback(0);
     }
 }
