@@ -52,6 +52,12 @@ const config: HardhatUserConfig = {
       url: configVariable("POLYGON_RPC_URL"),
       accounts: [configVariable("POLYGON_PRIVATE_KEY")],
     },
+    baseSepolia: {
+      type: "http",
+      chainType: "op",
+      url: configVariable("BASE_SEPOLIA_RPC_URL"),
+      accounts: [configVariable("BASE_SEPOLIA_PRIVATE_KEY")],
+    },
   },
   paths: {
     sources: "./contracts",
