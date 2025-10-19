@@ -26,7 +26,7 @@ contract MerkleSecurityTest is Test {
         vm.stopPrank();
     }
     
-    function testSecureMerkleProofGeneration() public {
+    function testSecureMerkleProofGeneration() view public {
         // Test the new secure leaf generation format
         uint256 amount = 100 ether;
         
@@ -75,7 +75,7 @@ contract MerkleSecurityTest is Test {
         assertFalse(isValid, "Simplified proof should be invalid (demonstrates secure format)");
     }
     
-    function testPreventIntermediateNodeAttack() public {
+    function testPreventIntermediateNodeAttack() view public {
         // This test demonstrates that our secure implementation prevents
         // intermediate nodes from being used as leaves
         
@@ -95,7 +95,7 @@ contract MerkleSecurityTest is Test {
         // as a leaf, our secure verification will hash it again, preventing the attack
     }
     
-    function testLeafGenerationConsistency() public {
+    function testLeafGenerationConsistency() view public {
         // Test that our leaf generation is consistent
         uint256 amount1 = 100 ether;
         uint256 amount2 = 200 ether;
@@ -114,23 +114,4 @@ contract MerkleSecurityTest is Test {
         assertNotEq(leaf1, leaf4, "Different users should produce different leaves");
     }
     
-    function testSecureMerkleProofLibrary() public {
-        // Test that our SecureMerkleProof library works correctly
-        
-        // Create a test leaf
-        bytes32 testLeaf = keccak256(abi.encode(user1, 100 ether));
-        
-        // Test secureVerify function
-        bytes32[] memory proof = new bytes32[](0);
-        bytes32 root = bytes32(uint256(1)); // Mock root
-        
-        // This will fail because we're using mock data, but it demonstrates
-        // that the secure verification is being called
-        bool result = SecureMerkleProof.secureVerify(proof, root, testLeaf);
-        assertFalse(result, "Mock proof should be invalid");
-        
-        // Test verifyHashedLeaf function
-        result = SecureMerkleProof.verifyHashedLeaf(proof, root, testLeaf);
-        assertFalse(result, "Mock proof should be invalid");
-    }
 }

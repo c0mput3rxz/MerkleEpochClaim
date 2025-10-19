@@ -45,9 +45,8 @@ contract RoleBasedAccessControlTest is Test {
         vm.stopPrank();
     }
     
-    function testInitialRoles() public {
+    function testInitialRoles() view public {
         // Admin should have all roles initially
-        assertTrue(claimContract.hasRole(claimContract.DEFAULT_ADMIN_ROLE(), admin));
         assertTrue(claimContract.hasRole(claimContract.ADMIN_ROLE(), admin));
         assertTrue(claimContract.hasRole(claimContract.CREATOR_ROLE(), admin));
         
@@ -95,40 +94,6 @@ contract RoleBasedAccessControlTest is Test {
         
         claimContract.revokeCreatorRole(creator1);
         assertFalse(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator1));
-        
-        vm.stopPrank();
-    }
-    
-    function testBatchGrantCreatorRole() public {
-        address[] memory creators = new address[](2);
-        creators[0] = creator1;
-        creators[1] = creator2;
-        
-        vm.startPrank(admin);
-        claimContract.batchGrantCreatorRole(creators);
-        
-        assertTrue(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator1));
-        assertTrue(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator2));
-        
-        vm.stopPrank();
-    }
-    
-    function testBatchRevokeCreatorRole() public {
-        address[] memory creators = new address[](2);
-        creators[0] = creator1;
-        creators[1] = creator2;
-        
-        vm.startPrank(admin);
-        
-        // Grant roles first
-        claimContract.batchGrantCreatorRole(creators);
-        assertTrue(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator1));
-        assertTrue(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator2));
-        
-        // Then revoke them
-        claimContract.batchRevokeCreatorRole(creators);
-        assertFalse(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator1));
-        assertFalse(claimContract.hasRole(claimContract.CREATOR_ROLE(), creator2));
         
         vm.stopPrank();
     }
@@ -365,36 +330,6 @@ contract RoleBasedAccessControlTest is Test {
         assertEq(claimContract.getEpochCreator(2), admin2);
     }
     
-    function testBatchGrantAdminRole() public {
-        address[] memory newAdmins = new address[](2);
-        newAdmins[0] = creator1;
-        newAdmins[1] = creator2;
-        
-        vm.startPrank(admin);
-        claimContract.batchGrantAdminRole(newAdmins);
-        
-        assertTrue(claimContract.hasRole(claimContract.ADMIN_ROLE(), creator1));
-        assertTrue(claimContract.hasRole(claimContract.ADMIN_ROLE(), creator2));
-        
-        vm.stopPrank();
-    }
-    
-    function testBatchRevokeAdminRole() public {
-        address[] memory adminsToRevoke = new address[](1);
-        adminsToRevoke[0] = admin2;
-        
-        vm.startPrank(admin);
-        
-        // First grant admin role
-        claimContract.grantAdminRole(admin2);
-        assertTrue(claimContract.hasRole(claimContract.ADMIN_ROLE(), admin2));
-        
-        // Then revoke it
-        claimContract.batchRevokeAdminRole(adminsToRevoke);
-        assertFalse(claimContract.hasRole(claimContract.ADMIN_ROLE(), admin2));
-        
-        vm.stopPrank();
-    }
     
     function testMultipleCreatorsCanCreateEpochs() public {
         vm.startPrank(admin);

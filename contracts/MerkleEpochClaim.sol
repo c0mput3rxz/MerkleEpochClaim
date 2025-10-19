@@ -105,9 +105,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
     
     /// @notice Maps epoch ID to the creator address
     mapping(uint256 => address) public epochCreators;
-    
-    /// @notice The primary admin address for token transfers
-    address public primaryAdmin;
+
 
 
     /**
@@ -168,12 +166,9 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         }
         
         // Grant all roles to the initial owner
-        _grantRole(DEFAULT_ADMIN_ROLE, initialOwner);
         _grantRole(ADMIN_ROLE, initialOwner);
         _grantRole(CREATOR_ROLE, initialOwner);
         
-        // Set primary admin
-        primaryAdmin = initialOwner;
     }
 
     /**
@@ -292,7 +287,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         uint256 unclaimedAmount = epoch.totalAllocated - epoch.totalClaimed;
         require(unclaimedAmount > 0, "Nothing to claw back");
         
-        IERC20(epoch.token).safeTransfer(primaryAdmin, unclaimedAmount);
+        IERC20(epoch.token).safeTransfer(msg.sender, unclaimedAmount);
         
         // Update totalClaimed to prevent double clawback
         epoch.totalClaimed = epoch.totalAllocated;
@@ -462,7 +457,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         uint256 dustRecovered = balanceAfter;
         
         if (dustRecovered > 0) {
-            IERC20(token).safeTransfer(primaryAdmin, dustRecovered);
+            IERC20(token).safeTransfer(msg.sender, dustRecovered);
             emit DustRecovered(token, dustRecovered);
         }
         
@@ -682,7 +677,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
      * @custom:requirement account must not be zero address
      */
-    function grantAdminRole(address account) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function grantAdminRole(address account) external onlyRole(ADMIN_ROLE) {
         if (account == address(0)) {
             revert("Invalid account address");
         }
@@ -696,92 +691,11 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
      * @custom:requirement account must not be zero address
      */
-    function revokeAdminRole(address account) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function revokeAdminRole(address account) external onlyRole(ADMIN_ROLE) {
         if (account == address(0)) {
             revert("Invalid account address");
         }
         _revokeRole(ADMIN_ROLE, account);
-    }
-
-    /**
-     * @notice Batch grants admin roles to multiple accounts
-     * @dev Only accounts with DEFAULT_ADMIN_ROLE can grant admin roles
-     * @param accounts Array of accounts to grant admin roles to
-     * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
-     * @custom:requirement all accounts must not be zero address
-     */
-    function batchGrantAdminRole(address[] calldata accounts) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        for (uint256 i = 0; i < accounts.length; i++) {
-            if (accounts[i] == address(0)) {
-                revert("Invalid account address");
-            }
-            _grantRole(ADMIN_ROLE, accounts[i]);
-        }
-    }
-
-    /**
-     * @notice Batch revokes admin roles from multiple accounts
-     * @dev Only accounts with DEFAULT_ADMIN_ROLE can revoke admin roles
-     * @param accounts Array of accounts to revoke admin roles from
-     * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
-     * @custom:requirement all accounts must not be zero address
-     */
-    function batchRevokeAdminRole(address[] calldata accounts) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        for (uint256 i = 0; i < accounts.length; i++) {
-            if (accounts[i] == address(0)) {
-                revert("Invalid account address");
-            }
-            _revokeRole(ADMIN_ROLE, accounts[i]);
-        }
-    }
-
-
-    /**
-     * @notice Updates the primary admin address for token transfers
-     * @dev Only accounts with DEFAULT_ADMIN_ROLE can update the primary admin
-     * @param newPrimaryAdmin The new primary admin address
-     * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
-     * @custom:requirement newPrimaryAdmin must not be zero address
-     */
-    function setPrimaryAdmin(address newPrimaryAdmin) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (newPrimaryAdmin == address(0)) {
-            revert("Invalid primary admin address");
-        }
-        primaryAdmin = newPrimaryAdmin;
-    }
-
-    /**
-     * @notice Batch grants creator roles to multiple accounts
-     * @dev Only accounts with ADMIN_ROLE can grant creator roles
-     * @param accounts Array of accounts to grant creator roles to
-     * @custom:requirement caller must have ADMIN_ROLE
-     * @custom:requirement all accounts must not be zero address
-     */
-    function batchGrantCreatorRole(address[] calldata accounts) external onlyRole(ADMIN_ROLE) {
-        for (uint256 i = 0; i < accounts.length; i++) {
-            if (accounts[i] == address(0)) {
-                revert("Invalid account address");
-            }
-            _grantRole(CREATOR_ROLE, accounts[i]);
-            emit CreatorRoleGranted(accounts[i], msg.sender);
-        }
-    }
-
-    /**
-     * @notice Batch revokes creator roles from multiple accounts
-     * @dev Only accounts with ADMIN_ROLE can revoke creator roles
-     * @param accounts Array of accounts to revoke creator roles from
-     * @custom:requirement caller must have ADMIN_ROLE
-     * @custom:requirement all accounts must not be zero address
-     */
-    function batchRevokeCreatorRole(address[] calldata accounts) external onlyRole(ADMIN_ROLE) {
-        for (uint256 i = 0; i < accounts.length; i++) {
-            if (accounts[i] == address(0)) {
-                revert("Invalid account address");
-            }
-            _revokeRole(CREATOR_ROLE, accounts[i]);
-            emit CreatorRoleRevoked(accounts[i], msg.sender);
-        }
     }
 
     // ============ VIEW FUNCTIONS FOR ROLE MANAGEMENT ============
