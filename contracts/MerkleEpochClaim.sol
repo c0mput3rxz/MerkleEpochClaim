@@ -7,6 +7,38 @@ import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 /**
+ * 
+ *  ?+:? +=                           ~?:=~??                                                                             
+ *=+?? =?  ,?                       ?+  ?+,?~?+                                                                           
+ *?+,??      ,~                    ?      +?,=?,                                                                          
+ *==?         ,+                 ~~         ?++                                                                           
+ *+            ~:               ,~            I                                                                           
+ * ?  ++        ?               ?        +~  ?                                                                            
+ *  ?  ++       ?               ?       ?+  ?                                                                             
+ *    ?  ??,=+  +   ?+,    ??:  +  ?  ?I  +I                                                                              
+ *     ,?,      ,?             ?=       ++                                                                                
+ *         ,  ??,       :       ,=?,+?:                                                                                   
+ *            +    ,   =,I        I         +++??+                        ++      ??????~    ??+    =????+      
+ *           ~    +,, ?  ~+  ?=,   ?        ?~   II ,~ ==,    :==    ~,~= ??  =~  ??    ?   +?~+    ?    +?     
+ *           ?   ?, +?     ?I?+I   =        ++I,    :?+ ~?+  ??:~+?  ???I ?? ??   ??    +   +I +?   ?    ~?     
+ *          ,, :~   ?   ,   I   +   :          ~?+, :?   ~? ~+   +?  ?:   ++???   ??    ?  ??  =?   ?    ~?     
+ *          : =  =??+?: ? +I ?,  ?  =       ?,   ?? :?,  ?? ,?   ??  ?:   ??  ?=  ??    ?  +????+?  ?    ??     
+ *         ,?I,   +    ?    ++ ?+? ,        +?+?+?  :??++?,  +?++?   ?:   ??  :?  ?++++?: ?+    :+  ~+????      
+ *           ?    +? ?= + =? ==    ?                :?                                                          
+ *            :    ~,?  ? ~?~,    ~                 ,?                                                          
+ *            ,:    ~  ~?  ?     =,                                                                                       
+ *             =?    +  = ?,    ??                                                                                        
+ *            ?   +,  ::~+    +=  I:                                                                                      
+ *          :?  ,?   ++?+?++    ?   +                                                                                     
+ *         ?   +,                ?   ?,                                                                                   
+ *       ,?   +                    +  ,I                                                                                  
+ *       ?  ?:                      +=,?                                                                                  
+ *        :~                                                                                                              
+ *    @author penguin@ntfa.io
+ * 
+**/
+
+ /**
  * @title SecureMerkleProof
  * @dev Secure Merkle proof verification library that prevents intermediate node attacks
  * @notice This library extends OpenZeppelin's MerkleProof with additional security measures
@@ -106,6 +138,52 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
     /// @notice Maps epoch ID to the creator address
     mapping(uint256 => address) public epochCreators;
 
+    // ============ ROLE TRACKING MAPPINGS ============
+    
+    /// @notice Maps role to array of addresses that have that role
+    mapping(bytes32 => address[]) public roleHolders;
+    
+    /// @notice Maps role to mapping of address to index in roleHolders array
+    mapping(bytes32 => mapping(address => uint256)) public roleHolderIndex;
+    
+    /// @notice Maps role to count of holders
+    mapping(bytes32 => uint256) public roleHolderCount;
+
+    // ============ ROLE TRACKING HELPER FUNCTIONS ============
+    
+    /**
+     * @notice Internal function to add a role holder to tracking
+     * @param role The role to add
+     * @param account The account to add
+     */
+    function _addRoleHolder(bytes32 role, address account) internal {
+        if (roleHolderIndex[role][account] == 0) {
+            roleHolders[role].push(account);
+            roleHolderIndex[role][account] = roleHolders[role].length;
+            roleHolderCount[role]++;
+        }
+    }
+    
+    /**
+     * @notice Internal function to remove a role holder from tracking
+     * @param role The role to remove
+     * @param account The account to remove
+     */
+    function _removeRoleHolder(bytes32 role, address account) internal {
+        uint256 index = roleHolderIndex[role][account];
+        if (index > 0) {
+            uint256 lastIndex = roleHolders[role].length;
+            if (index != lastIndex) {
+                address lastAccount = roleHolders[role][lastIndex - 1];
+                roleHolders[role][index - 1] = lastAccount;
+                roleHolderIndex[role][lastAccount] = index;
+            }
+            roleHolders[role].pop();
+            roleHolderIndex[role][account] = 0;
+            roleHolderCount[role]--;
+        }
+    }
+
 
 
     /**
@@ -155,6 +233,57 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @param revoker The account that revoked the role
      */
     event CreatorRoleRevoked(address indexed account, address indexed revoker);
+    
+    /**
+     * @notice Emitted when an admin role is granted
+     * @param account The account that was granted the admin role
+     * @param granter The account that granted the role
+     */
+    event AdminRoleGranted(address indexed account, address indexed granter);
+
+    /**
+     * @notice Emitted when an Admin role is revoked
+     * @param account The account that had the admin role revoked
+     * @param revoker The account that revoked the role
+     */
+    event AdminRoleRevoked(address indexed account, address indexed revoker);
+    
+    /**
+     * @notice Emitted when ownership is transferred
+     * @param previousOwner The previous owner address
+     * @param newOwner The new owner address
+     */
+    event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    
+    /**
+     * @notice Emitted when epoch deadline is updated
+     * @param epochId The epoch ID
+     * @param oldDeadline The previous deadline
+     * @param newDeadline The new deadline
+     */
+    event EpochDeadlineUpdated(uint256 indexed epochId, uint256 oldDeadline, uint256 newDeadline);
+    
+    /**
+     * @notice Emitted when epoch allocation is updated
+     * @param epochId The epoch ID
+     * @param oldAllocation The previous allocation
+     * @param newAllocation The new allocation
+     */
+    event EpochAllocationUpdated(uint256 indexed epochId, uint256 oldAllocation, uint256 newAllocation);
+    
+    /**
+     * @notice Emitted when an epoch is paused
+     * @param epochId The epoch ID
+     * @param token The token address
+     */
+    event EpochPaused(uint256 indexed epochId, address indexed token);
+    
+    /**
+     * @notice Emitted when an epoch is unpaused
+     * @param epochId The epoch ID
+     * @param token The token address
+     */
+    event EpochUnpaused(uint256 indexed epochId, address indexed token);
 
     /**
      * @notice Initializes the contract with role-based access control
@@ -166,9 +295,14 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         }
         
         // Grant all roles to the initial owner
+        _grantRole(DEFAULT_ADMIN_ROLE, initialOwner);
         _grantRole(ADMIN_ROLE, initialOwner);
         _grantRole(CREATOR_ROLE, initialOwner);
         
+        // Add to role tracking
+        _addRoleHolder(DEFAULT_ADMIN_ROLE, initialOwner);
+        _addRoleHolder(ADMIN_ROLE, initialOwner);
+        _addRoleHolder(CREATOR_ROLE, initialOwner);
     }
 
     /**
@@ -272,7 +406,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
 
     /**
      * @notice Claws back unclaimed tokens from an inactive epoch
-     * @dev Transfers unclaimed tokens back to the owner
+     * @dev Transfers unclaimed tokens back to the epoch creator
      * @param epochId The epoch ID to claw back from
      * @custom:requirement epoch must be inactive
      * @custom:requirement epoch must exist
@@ -287,7 +421,9 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         uint256 unclaimedAmount = epoch.totalAllocated - epoch.totalClaimed;
         require(unclaimedAmount > 0, "Nothing to claw back");
         
-        IERC20(epoch.token).safeTransfer(msg.sender, unclaimedAmount);
+        // Transfer tokens back to the epoch creator
+        address creator = epochCreators[epochId];
+        IERC20(epoch.token).safeTransfer(creator, unclaimedAmount);
         
         // Update totalClaimed to prevent double clawback
         epoch.totalClaimed = epoch.totalAllocated;
@@ -427,14 +563,118 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         }
         
         // Start from the highest epoch ID + 1 for fault tolerance
-        uint256 nextEpochId = epochIndex[currentEpochIndex] + 1;
+        // Check for overflow
+        uint256 highestEpochId = epochIndex[currentEpochIndex];
+        if (highestEpochId == type(uint256).max) {
+            return 0; // No available ID due to overflow
+        }
+        uint256 nextEpochId = highestEpochId + 1;
         
         // Find the next available ID (fault-tolerant for out-of-order creation)
-        while (epochs[nextEpochId].merkleRoot != bytes32(0)) {
+        // Add safety limit to prevent infinite loops
+        uint256 maxIterations = 10000;
+        uint256 iterations = 0;
+        
+        while (epochs[nextEpochId].merkleRoot != bytes32(0) && iterations < maxIterations) {
             nextEpochId++;
+            iterations++;
+        }
+        
+        // If we hit the limit, return 0 to indicate no available ID
+        if (iterations >= maxIterations) {
+            return 0;
         }
         
         return nextEpochId;
+    }
+
+    /**
+     * @notice Emergency function to deactivate an epoch regardless of deadline
+     * @dev Emergency deactivation that bypasses deadline restrictions
+     * @param epochId The epoch ID to emergency deactivate
+     * @custom:requirement epoch must be currently active
+     * @custom:requirement epoch must exist
+     * @custom:requirement caller must have ADMIN_ROLE
+     */
+    function emergencyDeactivateEpoch(uint256 epochId) public onlyRole(ADMIN_ROLE) {
+        Epoch storage epoch = epochs[epochId];
+
+        require(epoch.active, "Epoch already inactive");
+        require(epoch.merkleRoot != bytes32(0), "Epoch does not exist");
+
+        epochs[epochId].active = false;
+
+        emit EpochDeactivated(epochId, epoch.token);
+    }
+
+    /**
+     * @notice Emergency function to deactivate and clawback an epoch regardless of deadline
+     * @dev Emergency deactivation and clawback that bypasses deadline restrictions
+     * @param epochId The epoch ID to emergency deactivate and clawback
+     * @custom:requirement epoch must be currently active
+     * @custom:requirement epoch must exist
+     * @custom:requirement caller must have ADMIN_ROLE
+     */
+    function emergencyDeactivateEpochAndClawback(uint256 epochId) public onlyRole(ADMIN_ROLE) {
+        Epoch storage epoch = epochs[epochId];
+        
+        require(epoch.merkleRoot != bytes32(0), "Epoch does not exist");
+        
+        // Emergency deactivate if active (bypasses deadline)
+        if (epoch.active) {
+            epochs[epochId].active = false;
+            emit EpochDeactivated(epochId, epoch.token);
+        }
+        
+        // Clawback regardless of whether it was active or inactive
+        uint256 unclaimedAmount = epoch.totalAllocated - epoch.totalClaimed;
+        if (unclaimedAmount > 0) {
+            // Transfer tokens back to the epoch creator
+            address creator = epochCreators[epochId];
+            IERC20(epoch.token).safeTransfer(creator, unclaimedAmount);
+            epochs[epochId].totalClaimed = epoch.totalAllocated; // Prevent double clawback
+            emit TokensClawedBack(epochId, epoch.token, unclaimedAmount);
+        }
+    }
+
+    /**
+     * @notice Emergency function to deactivate and clawback all epochs for a specific token
+     * @dev Handles both active and inactive epochs in a single transaction
+     * @param token The token address to process epochs for
+     * @custom:requirement token must not be zero address
+     * @custom:requirement caller must have ADMIN_ROLE
+     */
+    function emergencyDeactivateEpochAndClawbackByToken(address token) public onlyRole(ADMIN_ROLE) {
+        require(token != address(0), "Invalid token address");
+
+        // Add gas limit protection
+        uint256 maxIterations = 100; // Limit to prevent gas limit attacks
+        uint256 iterations = 0;
+        
+        for (uint256 i = 1; i <= currentEpochIndex && iterations < maxIterations; i++) {
+            uint256 eid = epochIndex[i];
+            Epoch storage ep = epochs[eid];
+            
+            // Only process epochs that exist and match the token
+            if (ep.merkleRoot != bytes32(0) && ep.token == token) {
+                // If epoch is active, emergency deactivate it (bypasses deadline)
+                if (ep.active) {
+                    epochs[eid].active = false;
+                    emit EpochDeactivated(eid, ep.token);
+                }
+                
+                // Now clawback regardless of whether it was active or inactive
+                uint256 unclaimedAmount = ep.totalAllocated - ep.totalClaimed;
+                if (unclaimedAmount > 0) {
+                    // Transfer tokens back to the epoch creator
+                    address creator = epochCreators[eid];
+                    IERC20(ep.token).safeTransfer(creator, unclaimedAmount);
+                    epochs[eid].totalClaimed = ep.totalAllocated; // Prevent double clawback
+                    emit TokensClawedBack(eid, ep.token, unclaimedAmount);
+                }
+            }
+            iterations++;
+        }
     }
 
     /**
@@ -449,8 +689,8 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
         
         uint256 balanceBefore = IERC20(token).balanceOf(address(this));
         
-        // First pass: deactivate and clawback all active epochs with this token
-        deactivateEpochAndClawbackByToken(token);
+        // First pass: emergency deactivate and clawback all active epochs with this token
+        emergencyDeactivateEpochAndClawbackByToken(token);
         
         // Second pass: collect any remaining dust (bad bookkeeping)
         uint256 balanceAfter = IERC20(token).balanceOf(address(this));
@@ -561,23 +801,21 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @return activeEpochIds Array of active epoch IDs
      */
     function getActiveEpochs() external view returns (uint256[] memory activeEpochIds) {
+        // Use a single loop to avoid race conditions
+        uint256[] memory tempArray = new uint256[](currentEpochIndex);
         uint256 count = 0;
         
-        // Count active epochs
         for (uint256 i = 1; i <= currentEpochIndex; i++) {
             if (epochs[epochIndex[i]].active) {
+                tempArray[count] = epochIndex[i];
                 count++;
             }
         }
         
-        // Populate array
+        // Create final array with correct size
         activeEpochIds = new uint256[](count);
-        uint256 index = 0;
-        for (uint256 i = 1; i <= currentEpochIndex; i++) {
-            if (epochs[epochIndex[i]].active) {
-                activeEpochIds[index] = epochIndex[i];
-                index++;
-            }
+        for (uint256 i = 0; i < count; i++) {
+            activeEpochIds[i] = tempArray[i];
         }
     }
 
@@ -652,6 +890,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
             revert("Invalid account address");
         }
         _grantRole(CREATOR_ROLE, account);
+        _addRoleHolder(CREATOR_ROLE, account);
         emit CreatorRoleGranted(account, msg.sender);
     }
 
@@ -667,6 +906,7 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
             revert("Invalid account address");
         }
         _revokeRole(CREATOR_ROLE, account);
+        _removeRoleHolder(CREATOR_ROLE, account);
         emit CreatorRoleRevoked(account, msg.sender);
     }
 
@@ -677,11 +917,14 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
      * @custom:requirement account must not be zero address
      */
-    function grantAdminRole(address account) external onlyRole(ADMIN_ROLE) {
+    function grantAdminRole(address account) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (account == address(0)) {
             revert("Invalid account address");
         }
         _grantRole(ADMIN_ROLE, account);
+        _addRoleHolder(ADMIN_ROLE, account);
+        emit AdminRoleGranted(account, msg.sender);  
+
     }
 
     /**
@@ -691,11 +934,130 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
      * @custom:requirement account must not be zero address
      */
-    function revokeAdminRole(address account) external onlyRole(ADMIN_ROLE) {
+    function revokeAdminRole(address account) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (account == address(0)) {
             revert("Invalid account address");
         }
         _revokeRole(ADMIN_ROLE, account);
+        _removeRoleHolder(ADMIN_ROLE, account);
+        emit AdminRoleRevoked(account, msg.sender);
+    }
+
+    /**
+     * @notice Transfers ownership to a new address
+     * @dev Transfers DEFAULT_ADMIN_ROLE from caller to new owner
+     * @param newOwner The address to transfer ownership to
+     * @custom:requirement caller must have DEFAULT_ADMIN_ROLE
+     * @custom:requirement newOwner must not be zero address
+     * @custom:requirement newOwner must not be the current owner
+     */
+    function transferOwnership(address newOwner) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (newOwner == address(0)) {
+            revert("Invalid new owner address");
+        }
+        if (newOwner == msg.sender) {
+            revert("Cannot transfer to self");
+        }
+        
+        // Grant DEFAULT_ADMIN_ROLE to new owner
+        _grantRole(DEFAULT_ADMIN_ROLE, newOwner);
+        _addRoleHolder(DEFAULT_ADMIN_ROLE, newOwner);
+        
+        // Revoke DEFAULT_ADMIN_ROLE from current owner
+        _revokeRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        _removeRoleHolder(DEFAULT_ADMIN_ROLE, msg.sender);
+        
+        emit OwnershipTransferred(msg.sender, newOwner);
+    }
+
+    // ============ EPOCH MANAGEMENT FUNCTIONS ============
+
+    /**
+     * @notice Updates the deadline for an existing epoch
+     * @dev Allows admin to extend or reduce claim deadline
+     * @param epochId The epoch ID to update
+     * @param newDeadline The new deadline timestamp
+     * @custom:requirement caller must have ADMIN_ROLE
+     * @custom:requirement epoch must exist
+     * @custom:requirement new deadline must be in the future
+     */
+    function updateEpochDeadline(uint256 epochId, uint256 newDeadline) external onlyRole(ADMIN_ROLE) {
+        Epoch storage epoch = epochs[epochId];
+        
+        require(epoch.merkleRoot != bytes32(0), "Epoch does not exist");
+        require(newDeadline > block.timestamp, "New deadline must be in future");
+        
+        uint256 oldDeadline = epoch.claimDeadline;
+        epoch.claimDeadline = newDeadline;
+        
+        emit EpochDeadlineUpdated(epochId, oldDeadline, newDeadline);
+    }
+
+    /**
+     * @notice Updates the total allocated amount for an existing epoch
+     * @dev Allows admin to increase allocation (cannot decrease below claimed amount)
+     * @param epochId The epoch ID to update
+     * @param newTotalAllocated The new total allocated amount
+     * @custom:requirement caller must have ADMIN_ROLE
+     * @custom:requirement epoch must exist
+     * @custom:requirement new total must be >= current claimed amount
+     */
+    function updateEpochAllocation(uint256 epochId, uint256 newTotalAllocated) external onlyRole(ADMIN_ROLE) {
+        Epoch storage epoch = epochs[epochId];
+        
+        require(epoch.merkleRoot != bytes32(0), "Epoch does not exist");
+        require(newTotalAllocated > epoch.totalAllocated, "Can only increase allocation");
+        require(newTotalAllocated > 0, "Allocation must be greater than zero");
+        
+        uint256 oldAllocation = epoch.totalAllocated;
+        uint256 difference = newTotalAllocated - oldAllocation;
+        
+        // If increasing allocation, transfer additional tokens from admin
+        if (difference > 0) {
+            IERC20(epoch.token).safeTransferFrom(msg.sender, address(this), difference);
+        }
+        
+        epoch.totalAllocated = newTotalAllocated;
+        
+        emit EpochAllocationUpdated(epochId, oldAllocation, newTotalAllocated);
+    }
+
+    /**
+     * @notice Pauses an active epoch (temporarily stops claims)
+     * @dev Sets epoch as inactive without affecting deadline
+     * @param epochId The epoch ID to pause
+     * @custom:requirement caller must have ADMIN_ROLE
+     * @custom:requirement epoch must exist and be active
+     */
+    function pauseEpoch(uint256 epochId) external onlyRole(ADMIN_ROLE) {
+        Epoch storage epoch = epochs[epochId];
+        
+        require(epoch.merkleRoot != bytes32(0), "Epoch does not exist");
+        require(epoch.active, "Epoch already inactive");
+        
+        epoch.active = false;
+        
+        emit EpochPaused(epochId, epoch.token);
+    }
+
+    /**
+     * @notice Unpauses an inactive epoch (resumes claims)
+     * @dev Sets epoch as active if deadline hasn't passed
+     * @param epochId The epoch ID to unpause
+     * @custom:requirement caller must have ADMIN_ROLE
+     * @custom:requirement epoch must exist and be inactive
+     * @custom:requirement deadline must not have passed
+     */
+    function unpauseEpoch(uint256 epochId) external onlyRole(ADMIN_ROLE) {
+        Epoch storage epoch = epochs[epochId];
+        
+        require(epoch.merkleRoot != bytes32(0), "Epoch does not exist");
+        require(!epoch.active, "Epoch already active");
+        require(block.timestamp <= epoch.claimDeadline, "Deadline has passed");
+        
+        epoch.active = true;
+        
+        emit EpochUnpaused(epochId, epoch.token);
     }
 
     // ============ VIEW FUNCTIONS FOR ROLE MANAGEMENT ============
@@ -715,23 +1077,21 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
      * @return epochIds Array of epoch IDs created by this address
      */
     function getEpochsByCreator(address creator) external view returns (uint256[] memory epochIds) {
+        // Use a single loop to avoid race conditions
+        uint256[] memory tempArray = new uint256[](currentEpochIndex);
         uint256 count = 0;
         
-        // Count epochs created by this creator
         for (uint256 i = 1; i <= currentEpochIndex; i++) {
             if (epochCreators[epochIndex[i]] == creator) {
+                tempArray[count] = epochIndex[i];
                 count++;
             }
         }
         
-        // Populate array
+        // Create final array with correct size
         epochIds = new uint256[](count);
-        uint256 index = 0;
-        for (uint256 i = 1; i <= currentEpochIndex; i++) {
-            if (epochCreators[epochIndex[i]] == creator) {
-                epochIds[index] = epochIndex[i];
-                index++;
-            }
+        for (uint256 i = 0; i < count; i++) {
+            epochIds[i] = tempArray[i];
         }
     }
 
@@ -748,5 +1108,198 @@ contract MerkleEpochClaim is AccessControl, ReentrancyGuard {
             }
         }
         return count;
+    }
+
+    // ============ ROLE LOOKUP FUNCTIONS ============
+
+    /**
+     * @notice Returns all addresses that have the admin role
+     * @return adminAddresses Array of addresses with ADMIN_ROLE
+     */
+    function getAdminAddresses() external view returns (address[] memory adminAddresses) {
+        return roleHolders[ADMIN_ROLE];
+    }
+
+    /**
+     * @notice Returns all addresses that have the creator role
+     * @return creatorAddresses Array of addresses with CREATOR_ROLE
+     */
+    function getCreatorAddresses() external view returns (address[] memory creatorAddresses) {
+        return roleHolders[CREATOR_ROLE];
+    }
+
+    /**
+     * @notice Returns all addresses that have the owner role
+     * @return ownerAddresses Array of addresses with DEFAULT_ADMIN_ROLE
+     */
+    function getOwnerAddresses() external view returns (address[] memory ownerAddresses) {
+        return roleHolders[DEFAULT_ADMIN_ROLE];
+    }
+
+    /**
+     * @notice Checks if an address has admin role
+     * @param account The address to check
+     * @return True if the address has ADMIN_ROLE
+     */
+    function isAdmin(address account) external view returns (bool) {
+        return hasRole(ADMIN_ROLE, account);
+    }
+
+    /**
+     * @notice Checks if an address has creator role
+     * @param account The address to check
+     * @return True if the address has CREATOR_ROLE
+     */
+    function isCreator(address account) external view returns (bool) {
+        return hasRole(CREATOR_ROLE, account);
+    }
+
+    /**
+     * @notice Checks if an address has default admin role (owner)
+     * @param account The address to check
+     * @return True if the address has DEFAULT_ADMIN_ROLE
+     */
+    function isOwner(address account) external view returns (bool) {
+        return hasRole(DEFAULT_ADMIN_ROLE, account);
+    }
+
+    /**
+     * @notice Returns comprehensive role information for an address
+     * @param account The address to check
+     * @return isAdminRole True if has ADMIN_ROLE
+     * @return isCreatorRole True if has CREATOR_ROLE
+     * @return isOwnerRole True if has DEFAULT_ADMIN_ROLE
+     * @return epochCount Number of epochs created by this address
+     */
+    function getRoleInfo(address account) external view returns (
+        bool isAdminRole,
+        bool isCreatorRole,
+        bool isOwnerRole,
+        uint256 epochCount
+    ) {
+        isAdminRole = hasRole(ADMIN_ROLE, account);
+        isCreatorRole = hasRole(CREATOR_ROLE, account);
+        isOwnerRole = hasRole(DEFAULT_ADMIN_ROLE, account);
+        
+        // Calculate epoch count inline to avoid forward reference
+        uint256 count = 0;
+        for (uint256 i = 1; i <= currentEpochIndex; i++) {
+            if (epochCreators[epochIndex[i]] == account) {
+                count++;
+            }
+        }
+        epochCount = count;
+    }
+
+    /**
+     * @notice Returns all role holders for a specific role
+     * @param role The role to query (ADMIN_ROLE, CREATOR_ROLE, DEFAULT_ADMIN_ROLE)
+     * @return roleHoldersArray Array of addresses with the specified role
+     */
+    function getRoleHolders(bytes32 role) external view returns (address[] memory roleHoldersArray) {
+        return roleHolders[role];
+    }
+
+    /**
+     * @notice Returns the count of addresses with a specific role
+     * @param role The role to query
+     * @return count Number of addresses with the specified role
+     */
+    function getRoleHolderCount(bytes32 role) external view returns (uint256 count) {
+        return roleHolderCount[role];
+    }
+
+    /**
+     * @notice Returns role information for all roles
+     * @return adminCount Number of admin addresses
+     * @return creatorCount Number of creator addresses  
+     * @return ownerCount Number of owner addresses
+     * @return totalEpochs Total number of epochs created
+     */
+    function getGlobalRoleInfo() external view returns (
+        uint256 adminCount,
+        uint256 creatorCount,
+        uint256 ownerCount,
+        uint256 totalEpochs
+    ) {
+        adminCount = roleHolderCount[ADMIN_ROLE];
+        creatorCount = roleHolderCount[CREATOR_ROLE];
+        ownerCount = roleHolderCount[DEFAULT_ADMIN_ROLE];
+        totalEpochs = currentEpochIndex;
+    }
+
+    // ============ CRITICAL QUALITY OF LIFE FUNCTIONS ============
+
+    /**
+     * @notice Get contract version and basic info
+     * @return version Contract version
+     * @return totalEpochs Total epochs created
+     * @return totalAdmins Number of admins
+     * @return totalCreators Number of creators
+     */
+    function getContractInfo() external view returns (
+        string memory version,
+        uint256 totalEpochs,
+        uint256 totalAdmins,
+        uint256 totalCreators
+    ) {
+        version = "1.0.0";
+        totalEpochs = currentEpochIndex;
+        totalAdmins = roleHolderCount[ADMIN_ROLE];
+        totalCreators = roleHolderCount[CREATOR_ROLE];
+    }
+
+    /**
+     * @notice Check if contract is paused (no epochs can be created)
+     * @dev This is a placeholder for future pause functionality
+     * @return isPaused Always returns false (no pause functionality implemented)
+     */
+    function paused() external pure returns (bool isPaused) {
+        return false; // No pause functionality implemented
+    }
+
+    /**
+     * @notice Get all epochs for a specific token
+     * @param token The token address to query
+     * @return epochIds Array of epoch IDs using this token
+     */
+    function getEpochsByToken(address token) external view returns (uint256[] memory epochIds) {
+        // Use a single loop to avoid race conditions
+        uint256[] memory tempArray = new uint256[](currentEpochIndex);
+        uint256 count = 0;
+        
+        for (uint256 i = 1; i <= currentEpochIndex; i++) {
+            if (epochs[epochIndex[i]].token == token) {
+                tempArray[count] = epochIndex[i];
+                count++;
+            }
+        }
+        
+        // Create final array with correct size
+        epochIds = new uint256[](count);
+        for (uint256 i = 0; i < count; i++) {
+            epochIds[i] = tempArray[i];
+        }
+    }
+
+    /**
+     * @notice Get total value locked across all epochs for a token
+     * @param token The token address to query
+     * @return totalAllocated Total tokens allocated across all epochs
+     * @return totalClaimed Total tokens claimed across all epochs
+     * @return totalUnclaimed Total unclaimed tokens across all epochs
+     */
+    function getTokenStats(address token) external view returns (
+        uint256 totalAllocated,
+        uint256 totalClaimed,
+        uint256 totalUnclaimed
+    ) {
+        for (uint256 i = 1; i <= currentEpochIndex; i++) {
+            if (epochs[epochIndex[i]].token == token) {
+                totalAllocated += epochs[epochIndex[i]].totalAllocated;
+                totalClaimed += epochs[epochIndex[i]].totalClaimed;
+            }
+        }
+        totalUnclaimed = totalAllocated - totalClaimed;
     }
 }
